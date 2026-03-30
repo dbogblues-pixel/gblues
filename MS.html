@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reproductor Vinyl</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f4;
+            --transition-speed: 0.6s;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        /* ========== LOGIN OVERLAY ========== */
+        #login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.92);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.4s ease;
+        }
+
+        #login-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .login-box {
+            background: white;
+            padding: 35px 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.4);
+            max-width: 320px;
+            width: 90%;
+        }
+
+        .login-box h2 {
+            margin-bottom: 25px;
+            color: #333;
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        #password-input {
+            padding: 14px 20px;
+            font-size: 16px;
+            border: 2px solid #333;
+            border-radius: 30px;
+            width: 100%;
+            margin-bottom: 15px;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        #password-input:focus {
+            border-color: #666;
+        }
+
+        #btn-login {
+            background: #333;
+            color: white;
+            border: none;
+            padding: 12px 35px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.3s ease;
+        }
+
+        #btn-login:hover {
+            background: #555;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        #login-error {
+            color: #e74c3c;
+            font-size: 13px;
+            margin-top: 12px;
+            display: none;
+            font-weight: 500;
+        }
+
+        /* ========== ESTILOS ORIGINALES ========== */
+        .player-container {
+            position: relative;
+            width: 340px;
+            height: 340px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 40px;
+        }
+
+        .album-cover {
+            position: absolute;
+            width: 320px;
+            height: 320px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+            z-index: 10;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .album-cover img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .vinyl {
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: transform var(--transition-speed) cubic-bezier(0.25, 1, 0.5, 1);
+            transform: translateX(0);
+        }
+
+        .vinyl img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .vinyl.spinning {
+            animation: spin 2s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: translateX(150px) rotate(0deg); }
+            to { transform: translateX(150px) rotate(360deg); }
+        }
+
+        .vinyl.ejected {
+            transform: translateX(150px);
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            z-index: 20;
+        }
+
+        button {
+            background: white;
+            border: 2px solid #333;
+            padding: 12px 28px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 700;
+            color: #333;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button:hover {
+            background: #333;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .track-info {
+            margin-top: 30px;
+            text-align: center;
+            color: #333;
+        }
+
+        .track-title { 
+            font-size: 20px; 
+            font-weight: 700; 
+            margin-bottom: 5px; 
+        }
+        
+        .track-artist { 
+            font-size: 14px; 
+            color: #777; 
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 🔐 PANTALLA DE ACCESO CON CLAVE -->
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2>🔐 Acceso Restringido</h2>
+            <input type="password" id="password-input" placeholder="Ingresa la clave">
+            <br>
+            <button id="btn-login">Entrar</button>
+            <p id="login-error">❌ Clave incorrecta</p>
+        </div>
+    </div>
+
+    <!-- 🎵 REPRODUCTOR PRINCIPAL -->
+    <div class="player-container">
+        <div class="album-cover">
+            <img src="https://res.cloudinary.com/dzullmvqk/image/upload/v1774877682/Arte_de_Portada_rxidfz.png" alt="Album Cover" id="album-img">
+        </div>
+        
+        <div class="vinyl" id="vinyl">
+            <img src="https://res.cloudinary.com/dzullmvqk/image/upload/v1774877955/Vinilo_Interno_gufmyx.png" alt="Vinyl Record" id="vinyl-img">
+        </div>
+    </div>
+
+    <div class="track-info">
+        <div class="track-title" id="title">MINDFULNESS</div>
+        <div class="track-artist" id="artist">Artista</div>
+    </div>
+
+    <br>
+
+    <div class="controls">
+        <button id="btn-play">▶ Play</button>
+        <button id="btn-stop">⏹ Stop</button>
+    </div>
+
+    <!-- 🔊 ELEMENTO DE AUDIO OCULTO -->
+    <audio id="audio-player" preload="auto"></audio>
+
+    <script>
+        // 🎵 LISTA DE CANCIONES CON URL DE AUDIO
+        const songs = [
+            { 
+                title: "Canción 1", 
+                artist: "Artista A", 
+                album: "https://res.cloudinary.com/dzullmvqk/image/upload/v1774877682/Arte_de_Portada_rxidfz.png", 
+                vinyl: "https://res.cloudinary.com/dzullmvqk/image/upload/v1774877955/Vinilo_Interno_gufmyx.png",
+                audio: "https://res.cloudinary.com/dzullmvqk/video/upload/v1774879413/MIDFULLNESS_EP_COMPLETO_VERSION_FINAL_bhxqwf.mp3" // ⬅️ REEMPLAZA CON TU URL
+            }
+        ];
+
+        let currentSongIndex = 0;
+        let isPlaying = false;
+        let isAnimating = false;
+
+        // Elementos del DOM
+        const vinyl = document.getElementById('vinyl');
+        const albumImg = document.getElementById('album-img');
+        const vinylImg = document.getElementById('vinyl-img');
+        const titleEl = document.getElementById('title');
+        const artistEl = document.getElementById('artist');
+        const btnPlay = document.getElementById('btn-play');
+        const btnStop = document.getElementById('btn-stop');
+        const audioPlayer = document.getElementById('audio-player');
+        
+        // Elementos del login
+        const loginOverlay = document.getElementById('login-overlay');
+        const passwordInput = document.getElementById('password-input');
+        const btnLogin = document.getElementById('btn-login');
+        const loginError = document.getElementById('login-error');
+
+        // 🔐 FUNCIÓN DE VALIDACIÓN DE CLAVE
+        btnLogin.addEventListener('click', checkPassword);
+        passwordInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') checkPassword();
+        });
+
+        function checkPassword() {
+            const password = passwordInput.value.trim();
+            if (password === 'MINDFULNESS') {
+                loginOverlay.classList.add('hidden');
+                setTimeout(() => {
+                    loginOverlay.style.display = 'none';
+                }, 400);
+                loginError.style.display = 'none';
+                passwordInput.value = '';
+            } else {
+                loginError.style.display = 'block';
+                passwordInput.value = '';
+                passwordInput.focus();
+                // Efecto de vibración visual
+                document.querySelector('.login-box').style.animation = 'shake 0.3s';
+                setTimeout(() => {
+                    document.querySelector('.login-box').style.animation = '';
+                }, 300);
+            }
+        }
+
+        // Agregar animación de shake al CSS dinámicamente
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes shake {
+                0%, 100% { transform: translateX(0); }
+                25% { transform: translateX(-8px); }
+                75% { transform: translateX(8px); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        function updateSongInfo(index) {
+            const song = songs[index];
+            titleEl.textContent = song.title;
+            artistEl.textContent = song.artist;
+            albumImg.src = song.album;
+            vinylImg.src = song.vinyl;
+            
+            // Actualizar fuente de audio si está cargada
+            if (audioPlayer.src && isPlaying) {
+                audioPlayer.src = song.audio;
+                audioPlayer.play().catch(e => console.log('Esperando interacción para reproducir:', e));
+            }
+        }
+
+        btnPlay.addEventListener('click', () => {
+            if (isAnimating || isPlaying) return;
+            
+            isPlaying = true;
+            const song = songs[currentSongIndex];
+            
+            // Cargar y reproducir audio desde URL
+            audioPlayer.src = song.audio;
+            audioPlayer.play().catch(error => {
+                console.log('Error al reproducir:', error);
+                isPlaying = false;
+                alert('⚠️ No se pudo cargar el audio. Verifica la URL.');
+                return;
+            });
+            
+            // Animaciones del vinilo
+            vinyl.classList.add('ejected');
+            setTimeout(() => {
+                vinyl.classList.add('spinning');
+            }, 600);
+        });
+
+        btnStop.addEventListener('click', () => {
+            if (isAnimating || !isPlaying) return;
+            
+            isPlaying = false;
+            audioPlayer.pause();
+            audioPlayer.currentTime = 0;
+            vinyl.classList.remove('spinning');
+        });
+
+        // Cuando termina la canción, se detiene el vinilo
+        audioPlayer.addEventListener('ended', () => {
+            isPlaying = false;
+            vinyl.classList.remove('spinning');
+        });
+
+        function changeSong(direction) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            vinyl.classList.remove('spinning');
+            isPlaying = false;
+            audioPlayer.pause();
+            vinyl.classList.remove('ejected');
+
+            setTimeout(() => {
+                if (direction === 'next') {
+                    currentSongIndex = (currentSongIndex + 1) % songs.length;
+                } else {
+                    currentSongIndex = (currentSongIndex - 1 + songs.length) % songs.length;
+                }
+                updateSongInfo(currentSongIndex);
+
+                setTimeout(() => {
+                    vinyl.classList.add('ejected');
+                    
+                    setTimeout(() => {
+                        // Si estaba reproduciendo, continuar con la nueva canción
+                        if (songs[currentSongIndex].audio) {
+                            audioPlayer.src = songs[currentSongIndex].audio;
+                            if (isPlaying) audioPlayer.play();
+                        }
+                        isPlaying = true;
+                        vinyl.classList.add('spinning');
+                        isAnimating = false;
+                    }, 600);
+
+                }, 500);
+
+            }, 600);
+        }
+
+        // Inicializar con la primera canción
+        updateSongInfo(currentSongIndex);
+    </script>
+</body>
+</html>
